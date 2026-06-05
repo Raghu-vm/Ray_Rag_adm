@@ -44,7 +44,7 @@ TOOL_DECLARATIONS = [
     },
     {
         "name": "query_document_rows",
-        "description": "Run a SQL query - use this to query from the document_rows table once you know the file ID you are querying. dataset_id is the file_id and you are always using the row_data for filtering, which is a jsonb field that has all the keys from the file schema given in the document_metadata table.",
+        "description": "Run a SQL query - use this to query from the admin_rows table once you know the file ID you are querying. dataset_id is the file_id and you are always using the row_data for filtering, which is a jsonb field that has all the keys from the file schema given in the admin_metadata table.",
         "parameters": {
             "type": "object",
             "properties": {"sql_query": {"type": "string"}},

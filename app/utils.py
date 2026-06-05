@@ -1,5 +1,6 @@
 import time
 import json
+import re
 from typing import Any, Dict, Iterable
 
 from fastapi import Request
@@ -110,20 +111,40 @@ def _get_confidence_from_sources(sources: list[dict] | None) -> Any:
     )
 
 
+def _parse_structured_model_output(text: str) -> Dict[str, str]:
+    if not text:
+        return {"answer": "", "source": "", "confidence": ""}
+
+    answer_match = re.search(r"^Answer:\s*(.*?)(?:\n\n\*\*\*Source:|\n\*\*\*Source:|\Z)", text, re.DOTALL)
+    source_match = re.search(r"\*\*\*Source:\s*(.*?)\*\*\*", text, re.DOTALL)
+    confidence_match = re.search(r"\*\*\*Confidence:\s*(.*?)\*\*\*", text, re.DOTALL)
+
+    answer = answer_match.group(1).strip() if answer_match else text.strip()
+    source = source_match.group(1).strip() if source_match else ""
+    confidence = confidence_match.group(1).strip() if confidence_match else ""
+
+    return {"answer": answer, "source": source, "confidence": confidence}
+
+
 def build_response_payload(agent_result: Dict[str, Any]) -> Dict[str, Any]:
-    answer = _first_truthy(
-        [
-            agent_result.get("output"),
-            agent_result.get("answer"),
-            agent_result.get("response"),
-            agent_result.get("text"),
-            agent_result.get("message"),
-            "",
-        ]
+    structured_output = _parse_structured_model_output(
+        _first_truthy(
+            [
+                agent_result.get("output"),
+                agent_result.get("answer"),
+                agent_result.get("response"),
+                agent_result.get("text"),
+                agent_result.get("message"),
+                "",
+            ]
+        )
     )
+
+    answer = structured_output["answer"]
 
     source = _first_truthy(
         [
+            structured_output["source"],
             agent_result.get("source"),
             _get_nested(agent_result, "metadata", "file_title"),
             _get_source_from_sources(agent_result.get("sources")),
@@ -131,14 +152,15 @@ def build_response_payload(agent_result: Dict[str, Any]) -> Dict[str, Any]:
         ]
     )
 
-    confidence_value = _first_not_none(
+    confidence = _first_truthy(
         [
+            structured_output["confidence"],
             agent_result.get("confidence"),
             agent_result.get("score"),
             _get_confidence_from_sources(agent_result.get("sources")),
+            "",
         ]
     )
-    confidence = "" if confidence_value is None else str(confidence_value)
 
     return {
         "answer": answer,

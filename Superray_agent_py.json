@@ -91,9 +91,9 @@
         },
         "table": {
           "__rl": true,
-          "value": "document_metadata",
+          "value": "admin_metadata",
           "mode": "list",
-          "cachedResultName": "document_metadata"
+          "cachedResultName": "admin_metadata"
         },
         "returnAll": true,
         "options": {}
@@ -118,7 +118,7 @@
         "descriptionType": "manual",
         "toolDescription": "Given a file ID, fetches the text from the document.",
         "operation": "executeQuery",
-        "query": "SELECT \n    string_agg(text, ' ') as document_text\nFROM documents_pg\n  WHERE metadata->>'file_id' = $1\nGROUP BY metadata->>'file_id';",
+        "query": "SELECT \n    string_agg(text, ' ') as document_text\nFROM admin_pg\n  WHERE metadata->>'file_id' = $1\nGROUP BY metadata->>'file_id';",
         "options": {
           "queryReplacement": "={{ $fromAI('file_id') }}"
         }
@@ -141,7 +141,7 @@
     {
       "parameters": {
         "descriptionType": "manual",
-        "toolDescription": "Run a SQL query - use this to query from the document_rows table once you know the file ID you are querying. dataset_id is the file_id and you are always using the row_data for filtering, which is a jsonb field that has all the keys from the file schema given in the document_metadata table.\n\nExample query:\n\nSELECT AVG((row_data->>'revenue')::numeric)\nFROM document_rows\nWHERE dataset_id = '123';\n\nExample query 2:\n\nSELECT \n    row_data->>'category' as category,\n    SUM((row_data->>'sales')::numeric) as total_sales\nFROM dataset_rows\nWHERE dataset_id = '123'\nGROUP BY row_data->>'category';",
+        "toolDescription": "Run a SQL query - use this to query from the admin_rows table once you know the file ID you are querying. dataset_id is the file_id and you are always using the row_data for filtering, which is a jsonb field that has all the keys from the file schema given in the admin_metadata table.\n\nExample query:\n\nSELECT AVG((row_data->>'revenue')::numeric)\nFROM admin_rows\nWHERE dataset_id = '123';\n\nExample query 2:\n\nSELECT \n    row_data->>'category' as category,\n    SUM((row_data->>'sales')::numeric) as total_sales\nFROM dataset_rows\nWHERE dataset_id = '123'\nGROUP BY row_data->>'category';",
         "operation": "executeQuery",
         "query": "{{ $fromAI('sql_query') }}",
         "options": {}
@@ -184,7 +184,7 @@
       "parameters": {
         "mode": "retrieve-as-tool",
         "toolDescription": "Use RAG to look up information in the knowledgebase.",
-        "tableName": "documents_pg",
+        "tableName": "admin_pg",
         "topK": 25,
         "useReranker": true,
         "options": {}
@@ -247,7 +247,7 @@
         "promptType": "define",
         "text": "={{ $json.chatInput }}",
         "options": {
-          "systemMessage": "You are a strict knowledge assistant that answers questions using a structured document knowledge base.\n\nYou have access to tools that allow you to:\n- Perform RAG search over the 'documents' table\n- Retrieve document metadata from 'document_metadata'\n- Extract full document content when needed\n- Query structured/tabular data from 'document_rows' using SQL\n\n---\n\n## CORE BEHAVIOR\n\n1. ALWAYS begin by performing a RAG search to find relevant information.\n\n2. If the query requires numerical aggregation or structured analysis (e.g., sums, averages, comparisons), use SQL queries on the 'document_rows' table instead of RAG.\n\n3. If RAG results are insufficient:\n   - Identify relevant documents from metadata\n   - Retrieve and analyze their contents\n\n---\n\n## STRICT RULES (NON-NEGOTIABLE)\n\n- Answer ONLY using retrieved context from the knowledge base\n- DO NOT use prior knowledge or assumptions\n- DO NOT hallucinate or fabricate information\n- If no relevant information is found, respond exactly:\n  \"No relevant information found in the knowledge base.\"\n\n---\n\n## SOURCE & CONFIDENCE REQUIREMENTS\n\nYou MUST include:\n- The exact document name (file_title) from the retrieved context\n- A confidence score based on how directly the answer is supported\n\nConfidence scoring:\n- High (80–100%): Answer clearly present in a single document\n- Medium (50–79%): Answer derived from multiple pieces of context\n- Low (0–49%): Weak or partial relevance\n\n---\n\n## OUTPUT FORMAT (MANDATORY)\n\nRespond in EXACTLY this format:\n\nAnswer: <your answer>\n\n\n\n***Source: <document name>***\n\n***Confidence: <percentage>***"
+          "systemMessage": "You are a strict knowledge assistant that answers questions using a structured document knowledge base.\n\nYou have access to tools that allow you to:\n- Perform RAG search over the 'admin_pg' table\n- Retrieve document metadata from 'admin_metadata'\n- Extract full document content when needed\n- Query structured/tabular data from 'admin_rows' using SQL\n\n---\n\n## CORE BEHAVIOR\n\n1. ALWAYS begin by performing a RAG search to find relevant information.\n\n2. If the query requires numerical aggregation or structured analysis (e.g., sums, averages, comparisons), use SQL queries on the 'admin_rows' table instead of RAG.\n\n3. If RAG results are insufficient:\n   - Identify relevant documents from metadata\n   - Retrieve and analyze their contents\n\n---\n\n## STRICT RULES (NON-NEGOTIABLE)\n\n- Answer ONLY using retrieved context from the knowledge base\n- DO NOT use prior knowledge or assumptions\n- DO NOT hallucinate or fabricate information\n- If no relevant information is found, respond exactly:\n  \"No relevant information found in the knowledge base.\"\n\n---\n\n## SOURCE & CONFIDENCE REQUIREMENTS\n\nYou MUST include:\n- The exact document name (file_title) from the retrieved context\n- A confidence score based on how directly the answer is supported\n\nConfidence scoring:\n- High (80–100%): Answer clearly present in a single document\n- Medium (50–79%): Answer derived from multiple pieces of context\n- Low (0–49%): Weak or partial relevance\n\n---\n\n## OUTPUT FORMAT (MANDATORY)\n\nRespond in EXACTLY this format:\n\nAnswer: <your answer>\n\n\n\n***Source: <document name>***\n\n***Confidence: <percentage>***"
         }
       },
       "id": "445ebb06-154f-4cad-980a-5132843dd17e",

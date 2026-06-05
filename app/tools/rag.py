@@ -2,10 +2,39 @@ import logging
 import json
 from typing import Any, Dict, List
 
+from google.api_core.exceptions import ResourceExhausted
+
 from ..config import get_settings
 from ..services.llm import embed_text, get_cohere_client
 
 logger = logging.getLogger("ray.rag")
+
+
+async def _fetch_rag_rows(pool, query_embedding, limit: int):
+    try:
+        return await pool.fetch(
+            """
+            SELECT id, text, metadata, (embedding <=> $1) AS distance
+            FROM admin_pg
+            ORDER BY embedding <=> $1
+            LIMIT $2;
+            """,
+            query_embedding,
+            limit,
+        )
+    except Exception:
+        logger.exception("Vector search failed using text column; retrying with content")
+
+    return await pool.fetch(
+        """
+        SELECT id, content AS text, metadata, (embedding <=> $1) AS distance
+        FROM admin_pg
+        ORDER BY embedding <=> $1
+        LIMIT $2;
+        """,
+        query_embedding,
+        limit,
+    )
 
 
 async def rag_search(pool, query: str) -> List[Dict[str, Any]]:
@@ -15,21 +44,15 @@ async def rag_search(pool, query: str) -> List[Dict[str, Any]]:
 
     try:
         embedding = embed_text(query)
+    except ResourceExhausted as exc:
+        logger.warning("Embedding unavailable: %s", exc)
+        return []
     except Exception:
         logger.exception("Embedding failed")
         return []
 
     try:
-        rows = await pool.fetch(
-            """
-            SELECT id, text, metadata, (embedding <=> $1) AS distance
-            FROM documents_pg
-            ORDER BY embedding <=> $1
-            LIMIT $2;
-            """,
-            embedding,
-            settings.rag_top_k,
-        )
+        rows = await _fetch_rag_rows(pool, embedding, settings.rag_top_k)
     except Exception:
         logger.exception("Vector search failed")
         return []

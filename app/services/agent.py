@@ -3,6 +3,7 @@ import logging
 from typing import Any, Dict, Iterable, List, Tuple
 
 import anyio
+from google.api_core.exceptions import ResourceExhausted
 from google.generativeai import types as genai_types
 
 from ..config import get_settings
@@ -10,16 +11,17 @@ from ..services.llm import get_gemini_model
 from ..tools.documents import get_file_contents, list_documents
 from ..tools.rag import rag_search
 from ..tools.sql import query_document_rows
+from ..agent.tool_router import ToolRouter
 
 logger = logging.getLogger("ray.agent")
 
 SYSTEM_PROMPT = """You are a strict knowledge assistant that answers questions using a structured document knowledge base.
 
 You have access to tools that allow you to:
-- Perform RAG search over the 'documents' table
-- Retrieve document metadata from 'document_metadata'
+- Perform RAG search over the 'admin_pg' table
+- Retrieve document metadata from 'admin_metadata'
 - Extract full document content when needed
-- Query structured/tabular data from 'document_rows' using SQL
+- Query structured/tabular data from 'admin_rows' using SQL
 
 ---
 
@@ -27,7 +29,7 @@ You have access to tools that allow you to:
 
 1. ALWAYS begin by performing a RAG search to find relevant information.
 
-2. If the query requires numerical aggregation or structured analysis (e.g., sums, averages, comparisons), use SQL queries on the 'document_rows' table instead of RAG.
+2. If the query requires numerical aggregation or structured analysis (e.g., sums, averages, comparisons), use SQL queries on the 'admin_rows' table instead of RAG.
 
 3. If RAG results are insufficient:
    - Identify relevant documents from metadata
@@ -96,7 +98,7 @@ TOOL_DECLARATIONS = [
     },
     {
         "name": "query_document_rows",
-        "description": "Run a SQL query - use this to query from the document_rows table once you know the file ID you are querying. dataset_id is the file_id and you are always using the row_data for filtering, which is a jsonb field that has all the keys from the file schema given in the document_metadata table.",
+        "description": "Run a SQL query - use this to query from the admin_rows table once you know the file ID you are querying. dataset_id is the file_id and you are always using the row_data for filtering, which is a jsonb field that has all the keys from the file schema given in the admin_metadata table.",
         "parameters": {
             "type": "object",
             "properties": {"sql_query": {"type": "string"}},
@@ -113,6 +115,7 @@ class RayAgent:
         self.pool = pool
         self.settings = get_settings()
         self.model = get_gemini_model(tools=TOOLS, system_instruction=SYSTEM_PROMPT)
+        self.tool_router = ToolRouter()
 
     async def run(
         self, chat_input: str, history_messages: List[Dict[str, str]]
@@ -145,8 +148,14 @@ class RayAgent:
         rag_sources: List[Dict[str, Any]],
         default_query: str,
     ) -> Tuple[str | None, List[Dict[str, Any]]]:
-        response = await self._send_message(chat, user_message)
+        self.tool_router.reset()
         sources = rag_sources
+
+        try:
+            response = await self._send_message(chat, user_message)
+        except ResourceExhausted as exc:
+            logger.warning("Gemini chat unavailable: %s", exc)
+            return None, sources
 
         for _ in range(self.settings.agent_max_tool_iterations):
             function_call = self._extract_function_call(response)
@@ -161,7 +170,11 @@ class RayAgent:
                 sources = tool_result.get("sources") or sources
 
             tool_part = self._build_tool_part(tool_name, tool_result)
-            response = await self._send_message(chat, tool_part)
+            try:
+                response = await self._send_message(chat, tool_part)
+            except ResourceExhausted as exc:
+                logger.warning("Gemini chat unavailable during tool loop: %s", exc)
+                return None, sources
 
         return self._extract_text(response), sources
 
@@ -227,7 +240,7 @@ class RayAgent:
 
     def _json_safe(self, value: Any) -> Any:
         try:
-            return json.loads(json.dumps(value, ensure_ascii=False, default=str))
+            return json.loads(json.dumps(value, ensure_ascii=True, default=str))
         except Exception:
             return value
 

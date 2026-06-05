@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import get_settings
-from ..db.models import DocumentPG
+from ..models import DocumentPG
 from ..services.embedding_service import embed_query
 from ..services.rerank_service import rerank
 

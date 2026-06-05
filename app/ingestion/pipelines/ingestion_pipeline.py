@@ -6,7 +6,7 @@ from sqlalchemy import delete, insert, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...db.models import DocumentMetadata, DocumentPG, DocumentRow
+from ...models import DocumentMetadata, DocumentPG, DocumentRow
 from ...services.embedding_service import embed_document
 from ..chunking.semantic_chunker import semantic_chunk
 from ..extractors.csv_extractor import extract_csv_rows
@@ -82,7 +82,7 @@ class IngestionPipeline:
         await session.execute(
             text(
                 """
-                DELETE FROM documents_pg
+                DELETE FROM admin_pg
                 WHERE metadata->>'file_id' LIKE '%' || :file_id || '%';
                 """
             ),

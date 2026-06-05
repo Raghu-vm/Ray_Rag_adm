@@ -2,6 +2,7 @@ import logging
 from typing import Any, List
 
 import anyio
+from google.api_core.exceptions import ResourceExhausted
 import google.generativeai as genai
 
 from ..config import get_settings
@@ -28,6 +29,9 @@ async def embed_query(text: str) -> List[float]:
     _configure()
     try:
         return await anyio.to_thread.run_sync(_embed, text, "retrieval_query")
+    except ResourceExhausted as exc:
+        logger.warning("Query embedding unavailable: %s", exc)
+        raise
     except Exception:
         logger.exception("Query embedding failed")
         raise
@@ -37,6 +41,9 @@ async def embed_document(text: str) -> List[float]:
     _configure()
     try:
         return await anyio.to_thread.run_sync(_embed, text, "retrieval_document")
+    except ResourceExhausted as exc:
+        logger.warning("Document embedding unavailable: %s", exc)
+        raise
     except Exception:
         logger.exception("Document embedding failed")
         raise

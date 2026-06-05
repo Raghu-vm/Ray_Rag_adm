@@ -1,6 +1,8 @@
 import logging
+import os
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from .db import close_pool, ensure_chat_history_table, init_pool
 from .memory import get_session_history, insert_chat_message
@@ -11,6 +13,22 @@ logger = logging.getLogger("ray")
 logging.basicConfig(level=logging.INFO)
 
 app = FastAPI()
+
+frontend_origins = [
+    origin.strip()
+    for origin in os.getenv("FRONTEND_ORIGINS", "*").split(",")
+    if origin.strip()
+]
+if not frontend_origins:
+    frontend_origins = ["*"]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=frontend_origins,
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.on_event("startup")
